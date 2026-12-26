@@ -1,0 +1,1062 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  TrendingUp,
+  Coins,
+  Star,
+  Search,
+  RotateCcw,
+  Download,
+  Database,
+  SlidersHorizontal,
+  ArrowUpDown,
+  ChevronUp,
+  ChevronDown,
+  Sparkles,
+} from "lucide-react";
+import {
+  BreakoutFilters,
+  DividendFilters,
+  MarketType,
+  ScreenerTabId,
+  ScreeningDataset,
+  SortDirection,
+  StockItem,
+} from "@/types/stock";
+import {
+  DEFAULT_BREAKOUT_FILTERS,
+  DEFAULT_DIVIDEND_FILTERS,
+  computeBreakoutScore,
+  computeDividendScore,
+  exportStocksToCsv,
+  filterBreakoutStocks,
+  filterDividendStocks,
+} from "@/lib/screener";
+import { Sparkline } from "./Sparkline";
+import { StockDetailModal } from "./StockDetailModal";
+import { JQuantsGuideModal } from "./JQuantsGuideModal";
+
+interface ScreenerDashboardProps {
+  dataset: ScreeningDataset;
+}
+
+type SortKey =
+  | "score"
+  | "price"
+  | "changePct"
+  | "distanceFromHighPct"
+  | "volumeRatio20d"
+  | "consolidationRangePct"
+  | "opProfitGrowthPct"
+  | "dividendYieldPct"
+  | "payoutRatioPct"
+  | "equityRatioPct"
+  | "consecutiveNonCutYears"
+  | "marketCapOku";
+
+const WATCHLIST_STORAGE_KEY = "jp-screener-watchlist-v1";
+const BREAKOUT_FILTERS_KEY = "jp-screener-breakout-filters-v1";
+const DIVIDEND_FILTERS_KEY = "jp-screener-dividend-filters-v1";
+
+function readFromStorage<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
+  const [activeTab, setActiveTab] = useState<ScreenerTabId>("breakout");
+  const [query, setQuery] = useState("");
+  const [showFilters, setShowFilters] = useState(true);
+  const [breakoutFilters, setBreakoutFilters] = useState<BreakoutFilters>(() =>
+    readFromStorage(BREAKOUT_FILTERS_KEY, DEFAULT_BREAKOUT_FILTERS)
+  );
+  const [dividendFilters, setDividendFilters] = useState<DividendFilters>(() =>
+    readFromStorage(DIVIDEND_FILTERS_KEY, DEFAULT_DIVIDEND_FILTERS)
+  );
+  const [watchlistCodes, setWatchlistCodes] = useState<string[]>(() =>
+    readFromStorage(WATCHLIST_STORAGE_KEY, ["6526", "8316", "2914"])
+  );
+  const [sortKey, setSortKey] = useState<SortKey>("score");
+  const [sortDir, setSortDir] = useState<SortDirection>("desc");
+  const [selectedStock, setSelectedStock] = useState<StockItem | null>(null);
+  const [showJQuantsModal, setShowJQuantsModal] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(watchlistCodes));
+    } catch {
+      // ignore
+    }
+  }, [watchlistCodes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BREAKOUT_FILTERS_KEY, JSON.stringify(breakoutFilters));
+    } catch {
+      // ignore
+    }
+  }, [breakoutFilters]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DIVIDEND_FILTERS_KEY, JSON.stringify(dividendFilters));
+    } catch {
+      // ignore
+    }
+  }, [dividendFilters]);
+
+  const toggleStar = (code: string) => {
+    setWatchlistCodes((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+    );
+  };
+
+  const breakoutHits = useMemo(
+    () => filterBreakoutStocks(dataset.stocks, breakoutFilters, query),
+    [dataset.stocks, breakoutFilters, query]
+  );
+
+  const dividendHits = useMemo(
+    () => filterDividendStocks(dataset.stocks, dividendFilters, query),
+    [dataset.stocks, dividendFilters, query]
+  );
+
+  const watchlistHits = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return dataset.stocks.filter((s) => {
+      if (!watchlistCodes.includes(s.code)) return false;
+      if (!q) return true;
+      return (
+        s.code.toLowerCase().includes(q) ||
+        s.name.toLowerCase().includes(q) ||
+        s.sector.toLowerCase().includes(q)
+      );
+    });
+  }, [dataset.stocks, watchlistCodes, query]);
+
+  const currentList = useMemo(() => {
+    const base =
+      activeTab === "breakout"
+        ? breakoutHits
+        : activeTab === "dividend"
+          ? dividendHits
+          : watchlistHits;
+
+    const sorted = [...base].sort((a, b) => {
+      const getValue = (item: StockItem): number => {
+        if (sortKey === "score") {
+          return activeTab === "dividend"
+            ? computeDividendScore(item)
+            : computeBreakoutScore(item);
+        }
+        return item[sortKey];
+      };
+      const diff = getValue(a) - getValue(b);
+      return sortDir === "asc" ? diff : -diff;
+    });
+    return sorted;
+  }, [activeTab, breakoutHits, dividendHits, watchlistHits, sortKey, sortDir]);
+
+  const handleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
+    } else {
+      setSortKey(key);
+      setSortDir("desc");
+    }
+  };
+
+  const sectorSummary = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of currentList) {
+      counts.set(s.sector, (counts.get(s.sector) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+  }, [currentList]);
+
+  const avgMetric = useMemo(() => {
+    if (currentList.length === 0) return { label: "-", value: "-" };
+    if (activeTab === "breakout") {
+      const avgVol =
+        currentList.reduce((sum, s) => sum + s.volumeRatio20d, 0) / currentList.length;
+      return { label: "平均出来高倍率", value: `${avgVol.toFixed(2)}倍` };
+    }
+    const avgYield =
+      currentList.reduce((sum, s) => sum + s.dividendYieldPct, 0) / currentList.length;
+    return { label: "平均配当利回り", value: `${avgYield.toFixed(2)}%` };
+  }, [currentList, activeTab]);
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortKey !== key) return <ArrowUpDown className="h-3.5 w-3.5 opacity-40" />;
+    return sortDir === "desc" ? (
+      <ChevronDown className="h-3.5 w-3.5 text-indigo-600" />
+    ) : (
+      <ChevronUp className="h-3.5 w-3.5 text-indigo-600" />
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Top Header */}
+      <header className="border-b border-slate-800 bg-slate-950 text-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-indigo-500 text-slate-950 shadow-sm">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-lg font-bold tracking-tight sm:text-xl">
+                  日本株マルチ・スクリーナー
+                </h1>
+                <p className="text-xs text-slate-400">
+                  東証プライム・スタンダード・グロース毎日スクリーニング
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowJQuantsModal(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+            >
+              <Database className="h-3.5 w-3.5 text-emerald-400" />
+              <span>基準日: {dataset.marketDate}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  dataset.source === "jquants" || dataset.source === "yahoo"
+                    ? "bg-emerald-500/20 text-emerald-300"
+                    : "bg-amber-500/20 text-amber-300"
+                }`}
+              >
+                {dataset.source === "jquants"
+                  ? "J-Quants"
+                  : dataset.source === "yahoo"
+                    ? "Yahoo Finance"
+                    : "サンプル"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                exportStocksToCsv(
+                  currentList,
+                  `screening-${activeTab}-${dataset.marketDate}.csv`
+                )
+              }
+              disabled={currentList.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Download className="h-3.5 w-3.5" />
+              CSV出力
+            </button>
+          </div>
+        </div>
+
+        {/* Strategy Tabs */}
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <nav className="-mb-px flex gap-2 overflow-x-auto" aria-label="スクリーニング戦略タブ">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("breakout");
+                setSortKey("score");
+                setSortDir("desc");
+              }}
+              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+                activeTab === "breakout"
+                  ? "border-emerald-400 text-emerald-300"
+                  : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"
+              }`}
+            >
+              <TrendingUp className="h-4 w-4" />
+              新高値ブレイク投資（DUKE。式）
+              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs tabular-nums text-slate-200">
+                {breakoutHits.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("dividend");
+                setSortKey("score");
+                setSortDir("desc");
+              }}
+              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+                activeTab === "dividend"
+                  ? "border-amber-400 text-amber-300"
+                  : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"
+              }`}
+            >
+              <Coins className="h-4 w-4" />
+              配当ちゅりおさん（高配当株）
+              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs tabular-nums text-slate-200">
+                {dividendHits.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("watchlist");
+                setSortKey("score");
+                setSortDir("desc");
+              }}
+              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+                activeTab === "watchlist"
+                  ? "border-indigo-400 text-indigo-300"
+                  : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"
+              }`}
+            >
+              <Star className="h-4 w-4" />
+              ウォッチリスト（比較）
+              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs tabular-nums text-slate-200">
+                {watchlistHits.length}
+              </span>
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+        {/* KPI Strip + Search */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="grid grid-cols-3 gap-3 lg:col-span-7">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="text-xs font-medium text-slate-500">抽出銘柄数</div>
+              <div className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                {currentList.length}
+                <span className="ml-1 text-xs font-normal text-slate-400">
+                  / {dataset.stocks.length}社
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="text-xs font-medium text-slate-500">{avgMetric.label}</div>
+              <div className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                {avgMetric.value}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="text-xs font-medium text-slate-500">上位セクター</div>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {sectorSummary.length > 0 ? (
+                  sectorSummary.map(([sector, count]) => (
+                    <span
+                      key={sector}
+                      className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+                    >
+                      {sector} ({count})
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs text-slate-400">該当なし</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 lg:col-span-5">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="銘柄コード・銘柄名・業種で絞り込み..."
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-sm text-slate-900 shadow-xs outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            {activeTab !== "watchlist" && (
+              <button
+                type="button"
+                onClick={() => setShowFilters((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-xs transition ${
+                  showFilters
+                    ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                条件調整
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Filter Controls */}
+        {showFilters && activeTab === "breakout" && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  新高値ブレイク投資（DUKE。式）スクリーニング条件
+                </h2>
+                <p className="text-xs text-slate-500">
+                  52週高値付近・出来高急増・保ち合いからの初動ブレイク＋業績成長銘柄を抽出します
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBreakoutFilters(DEFAULT_BREAKOUT_FILTERS)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                初期条件に戻す
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">市場区分</label>
+                <select
+                  value={breakoutFilters.market}
+                  onChange={(e) =>
+                    setBreakoutFilters((f) => ({
+                      ...f,
+                      market: e.target.value as "ALL" | MarketType,
+                    }))
+                  }
+                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800"
+                >
+                  <option value="ALL">すべて（プライム/スタンダード/グロース）</option>
+                  <option value="プライム">プライム</option>
+                  <option value="スタンダード">スタンダード</option>
+                  <option value="グロース">グロース</option>
+                </select>
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>52週高値からの乖離</span>
+                  <span className="font-mono text-emerald-700">
+                    -{breakoutFilters.maxDistanceFromHighPct.toFixed(1)}%以内
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={15}
+                  step={0.5}
+                  value={breakoutFilters.maxDistanceFromHighPct}
+                  onChange={(e) =>
+                    setBreakoutFilters((f) => ({
+                      ...f,
+                      maxDistanceFromHighPct: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-emerald-600"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>出来高倍率 (20日平均比)</span>
+                  <span className="font-mono text-emerald-700">
+                    {breakoutFilters.minVolumeRatio.toFixed(1)}倍以上
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={1.0}
+                  max={4.0}
+                  step={0.1}
+                  value={breakoutFilters.minVolumeRatio}
+                  onChange={(e) =>
+                    setBreakoutFilters((f) => ({
+                      ...f,
+                      minVolumeRatio: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-emerald-600"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>保ち合い値幅上限</span>
+                  <span className="font-mono text-emerald-700">
+                    {breakoutFilters.maxConsolidationRangePct}%以下
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={40}
+                  step={1}
+                  value={breakoutFilters.maxConsolidationRangePct}
+                  onChange={(e) =>
+                    setBreakoutFilters((f) => ({
+                      ...f,
+                      maxConsolidationRangePct: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-emerald-600"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>最低売買代金</span>
+                  <span className="font-mono text-emerald-700">
+                    {breakoutFilters.minTurnoverOku}億円以上
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={breakoutFilters.minTurnoverOku}
+                  onChange={(e) =>
+                    setBreakoutFilters((f) => ({
+                      ...f,
+                      minTurnoverOku: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-emerald-600"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>最低営業増益率</span>
+                  <span className="font-mono text-emerald-700">
+                    +{breakoutFilters.minOpProfitGrowthPct}%以上
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-20}
+                  max={50}
+                  step={5}
+                  value={breakoutFilters.minOpProfitGrowthPct}
+                  onChange={(e) =>
+                    setBreakoutFilters((f) => ({
+                      ...f,
+                      minOpProfitGrowthPct: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-emerald-600"
+                />
+              </div>
+
+              <div className="flex items-end pb-1">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={breakoutFilters.onlyHighBreak}
+                    onChange={(e) =>
+                      setBreakoutFilters((f) => ({ ...f, onlyHighBreak: e.target.checked }))
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  52週高値ブレイク銘柄のみ
+                </label>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {showFilters && activeTab === "dividend" && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  配当ちゅりおさん（高配当・増配・財務健全）スクリーニング条件
+                </h2>
+                <p className="text-xs text-slate-500">
+                  減配リスクの低い優良高配当株を「利回り・配当性向・自己資本比率・時価総額」で抽出します
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDividendFilters(DEFAULT_DIVIDEND_FILTERS)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                初期条件に戻す
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">市場区分</label>
+                <select
+                  value={dividendFilters.market}
+                  onChange={(e) =>
+                    setDividendFilters((f) => ({
+                      ...f,
+                      market: e.target.value as "ALL" | MarketType,
+                    }))
+                  }
+                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800"
+                >
+                  <option value="ALL">すべて</option>
+                  <option value="プライム">プライム</option>
+                  <option value="スタンダード">スタンダード</option>
+                  <option value="グロース">グロース</option>
+                </select>
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>最低配当利回り</span>
+                  <span className="font-mono text-amber-700">
+                    {dividendFilters.minYieldPct.toFixed(1)}%以上
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={2.0}
+                  max={5.5}
+                  step={0.1}
+                  value={dividendFilters.minYieldPct}
+                  onChange={(e) =>
+                    setDividendFilters((f) => ({
+                      ...f,
+                      minYieldPct: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-amber-600"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>配当性向の上限</span>
+                  <span className="font-mono text-amber-700">
+                    {dividendFilters.maxPayoutRatioPct}%以下
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={25}
+                  max={80}
+                  step={5}
+                  value={dividendFilters.maxPayoutRatioPct}
+                  onChange={(e) =>
+                    setDividendFilters((f) => ({
+                      ...f,
+                      maxPayoutRatioPct: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-amber-600"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>最低自己資本比率</span>
+                  <span className="font-mono text-amber-700">
+                    {dividendFilters.minEquityRatioPct}%以上
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={20}
+                  max={70}
+                  step={5}
+                  value={dividendFilters.minEquityRatioPct}
+                  onChange={(e) =>
+                    setDividendFilters((f) => ({
+                      ...f,
+                      minEquityRatioPct: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-amber-600"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>最低非減配年数</span>
+                  <span className="font-mono text-amber-700">
+                    {dividendFilters.minNonCutYears}年以上
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={15}
+                  step={1}
+                  value={dividendFilters.minNonCutYears}
+                  onChange={(e) =>
+                    setDividendFilters((f) => ({
+                      ...f,
+                      minNonCutYears: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-amber-600"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                  <span>最低時価総額</span>
+                  <span className="font-mono text-amber-700">
+                    {dividendFilters.minMarketCapOku.toLocaleString()}億円以上
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={100}
+                  max={5000}
+                  step={100}
+                  value={dividendFilters.minMarketCapOku}
+                  onChange={(e) =>
+                    setDividendFilters((f) => ({
+                      ...f,
+                      minMarketCapOku: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-2 w-full accent-amber-600"
+                />
+              </div>
+
+              <div className="flex items-end pb-1">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={dividendFilters.requirePositiveGrowth}
+                    onChange={(e) =>
+                      setDividendFilters((f) => ({
+                        ...f,
+                        requirePositiveGrowth: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                  />
+                  営業増益銘柄のみ
+                </label>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Screening Results Table */}
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50/90 text-xs font-semibold text-slate-600">
+                <tr>
+                  <th className="w-10 px-3 py-3.5 text-center">★</th>
+                  <th className="px-3 py-3.5">銘柄</th>
+                  <th className="px-3 py-3.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => handleSort("price")}
+                      className="inline-flex items-center gap-1 hover:text-slate-900"
+                    >
+                      株価 / 前日比 {renderSortIcon("price")}
+                    </button>
+                  </th>
+                  <th className="px-3 py-3.5">30日推移</th>
+
+                  {activeTab === "breakout" && (
+                    <>
+                      <th className="px-3 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("distanceFromHighPct")}
+                          className="inline-flex items-center gap-1 hover:text-slate-900"
+                        >
+                          52週高値乖離 {renderSortIcon("distanceFromHighPct")}
+                        </button>
+                      </th>
+                      <th className="px-3 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("volumeRatio20d")}
+                          className="inline-flex items-center gap-1 hover:text-slate-900"
+                        >
+                          出来高倍率 {renderSortIcon("volumeRatio20d")}
+                        </button>
+                      </th>
+                      <th className="px-3 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("consolidationRangePct")}
+                          className="inline-flex items-center gap-1 hover:text-slate-900"
+                        >
+                          保ち合い幅 {renderSortIcon("consolidationRangePct")}
+                        </button>
+                      </th>
+                      <th className="px-3 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("opProfitGrowthPct")}
+                          className="inline-flex items-center gap-1 hover:text-slate-900"
+                        >
+                          営業増益率 {renderSortIcon("opProfitGrowthPct")}
+                        </button>
+                      </th>
+                    </>
+                  )}
+
+                  {activeTab === "dividend" && (
+                    <>
+                      <th className="px-3 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("dividendYieldPct")}
+                          className="inline-flex items-center gap-1 hover:text-slate-900"
+                        >
+                          配当利回り {renderSortIcon("dividendYieldPct")}
+                        </button>
+                      </th>
+                      <th className="px-3 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("payoutRatioPct")}
+                          className="inline-flex items-center gap-1 hover:text-slate-900"
+                        >
+                          配当性向 {renderSortIcon("payoutRatioPct")}
+                        </button>
+                      </th>
+                      <th className="px-3 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("equityRatioPct")}
+                          className="inline-flex items-center gap-1 hover:text-slate-900"
+                        >
+                          自己資本比率 {renderSortIcon("equityRatioPct")}
+                        </button>
+                      </th>
+                      <th className="px-3 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("consecutiveNonCutYears")}
+                          className="inline-flex items-center gap-1 hover:text-slate-900"
+                        >
+                          非減配年数 {renderSortIcon("consecutiveNonCutYears")}
+                        </button>
+                      </th>
+                    </>
+                  )}
+
+                  {activeTab === "watchlist" && (
+                    <>
+                      <th className="px-3 py-3.5 text-right">52週高値乖離</th>
+                      <th className="px-3 py-3.5 text-right">出来高倍率</th>
+                      <th className="px-3 py-3.5 text-right">配当利回り</th>
+                      <th className="px-3 py-3.5 text-right">自己資本比率</th>
+                    </>
+                  )}
+
+                  <th className="px-3 py-3.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => handleSort("score")}
+                      className="inline-flex items-center gap-1 hover:text-slate-900"
+                    >
+                      適合度 {renderSortIcon("score")}
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-slate-100">
+                {currentList.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="px-6 py-12 text-center text-sm text-slate-500">
+                      条件に一致する銘柄がありません。条件スライダーを緩めるか検索ワードを変更してください。
+                    </td>
+                  </tr>
+                ) : (
+                  currentList.map((stock) => {
+                    const isStarred = watchlistCodes.includes(stock.code);
+                    const score =
+                      activeTab === "dividend"
+                        ? computeDividendScore(stock)
+                        : computeBreakoutScore(stock);
+
+                    return (
+                      <tr
+                        key={stock.code}
+                        onClick={() => setSelectedStock(stock)}
+                        className="cursor-pointer transition hover:bg-indigo-50/40"
+                      >
+                        <td
+                          className="px-3 py-3.5 text-center"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleStar(stock.code);
+                          }}
+                        >
+                          <button
+                            type="button"
+                            aria-label="ウォッチリスト切替"
+                            className="rounded p-1 hover:bg-slate-100"
+                          >
+                            <Star
+                              className={`h-4 w-4 ${
+                                isStarred
+                                  ? "fill-amber-400 text-amber-500"
+                                  : "text-slate-300 hover:text-slate-500"
+                              }`}
+                            />
+                          </button>
+                        </td>
+
+                        <td className="px-3 py-3.5">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
+                              {stock.code}
+                            </span>
+                            <span className="font-bold text-slate-900">{stock.name}</span>
+                            {stock.is52wHighBreak && activeTab !== "dividend" && (
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                新高値
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            {stock.market} ・ {stock.sector} ・ 時価総額 {stock.marketCapOku.toLocaleString()}億円
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-3.5 text-right tabular-nums">
+                          <div className="font-bold text-slate-900">
+                            ¥{stock.price.toLocaleString()}
+                          </div>
+                          <div
+                            className={`text-xs font-semibold ${
+                              stock.changePct >= 0 ? "text-emerald-600" : "text-rose-600"
+                            }`}
+                          >
+                            {stock.changePct >= 0 ? "+" : ""}
+                            {stock.changePct.toFixed(2)}%
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-3.5">
+                          <Sparkline data={stock.sparkline} positive={stock.changePct >= 0} />
+                        </td>
+
+                        {activeTab === "breakout" && (
+                          <>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums">
+                              <span
+                                className={
+                                  stock.distanceFromHighPct >= -1.5
+                                    ? "text-emerald-700"
+                                    : "text-slate-700"
+                                }
+                              >
+                                {stock.distanceFromHighPct.toFixed(2)}%
+                              </span>
+                            </td>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums">
+                              <span
+                                className={
+                                  stock.volumeRatio20d >= 2.0
+                                    ? "rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800"
+                                    : "text-slate-700"
+                                }
+                              >
+                                {stock.volumeRatio20d.toFixed(2)}倍
+                              </span>
+                            </td>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                              {stock.consolidationRangePct.toFixed(1)}%
+                              <span className="ml-1 text-[10px] text-slate-400">
+                                ({stock.breakoutCount}回目)
+                              </span>
+                            </td>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums text-emerald-700">
+                              {stock.opProfitGrowthPct >= 0 ? "+" : ""}
+                              {stock.opProfitGrowthPct.toFixed(1)}%
+                            </td>
+                          </>
+                        )}
+
+                        {activeTab === "dividend" && (
+                          <>
+                            <td className="px-3 py-3.5 text-right font-mono text-sm font-bold tabular-nums text-amber-700">
+                              {stock.dividendYieldPct.toFixed(2)}%
+                            </td>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                              {stock.payoutRatioPct.toFixed(1)}%
+                            </td>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                              {stock.equityRatioPct.toFixed(1)}%
+                            </td>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums text-slate-800">
+                              {stock.consecutiveNonCutYears}年
+                            </td>
+                          </>
+                        )}
+
+                        {activeTab === "watchlist" && (
+                          <>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                              {stock.distanceFromHighPct.toFixed(2)}%
+                            </td>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                              {stock.volumeRatio20d.toFixed(2)}倍
+                            </td>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs font-bold tabular-nums text-amber-700">
+                              {stock.dividendYieldPct.toFixed(2)}%
+                            </td>
+                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                              {stock.equityRatioPct.toFixed(1)}%
+                            </td>
+                          </>
+                        )}
+
+                        <td className="px-3 py-3.5 text-right">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${
+                              score >= 80
+                                ? "bg-emerald-100 text-emerald-800"
+                                : score >= 60
+                                  ? "bg-indigo-100 text-indigo-800"
+                                  : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {score}点
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <StockDetailModal
+        stock={selectedStock}
+        isStarred={selectedStock ? watchlistCodes.includes(selectedStock.code) : false}
+        onToggleStar={toggleStar}
+        onClose={() => setSelectedStock(null)}
+      />
+
+      <JQuantsGuideModal
+        open={showJQuantsModal}
+        source={dataset.source}
+        marketDate={dataset.marketDate}
+        updatedAt={dataset.updatedAt}
+        onClose={() => setShowJQuantsModal(false)}
+      />
+    </div>
+  );
+}
