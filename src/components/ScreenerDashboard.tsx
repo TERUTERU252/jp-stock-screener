@@ -267,7 +267,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-indigo-500 text-slate-950 shadow-sm">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-indigo-500 text-slate-950 shadow-sm">
                 <Sparkles className="h-5 w-5" />
               </div>
               <div>
@@ -275,13 +275,13 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                   日本株マルチ・スクリーナー
                 </h1>
                 <p className="text-xs text-slate-400">
-                  東証プライム・スタンダード・グロース毎日スクリーニング
+                  東証3市場を毎日スクリーニング
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {dataset.sentiment && (
               <span
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold ${
@@ -296,7 +296,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
             <button
               type="button"
               onClick={() => setShowJQuantsModal(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+              className="order-last lg:order-none inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
             >
               <Database className="h-3.5 w-3.5 text-emerald-400" />
               <span>基準日: {dataset.marketDate}</span>
@@ -335,9 +335,9 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
 
         {/* Strategy Tabs */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <nav className="-mb-px flex gap-2 overflow-x-auto" aria-label="スクリーニング戦略タブ">
-            <button type="button" onClick={() => { setActiveTab("all"); setSortKey("price"); setSortDir("desc"); setPageIndex(0); }} className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === "all" ? "border-indigo-400 text-indigo-300" : "border-transparent text-slate-400"}`}>
-              <Database className="h-4 w-4" /> 全銘柄
+          <nav className="-mb-px grid grid-cols-4 sm:flex sm:gap-2 sm:overflow-x-auto" aria-label="スクリーニング戦略タブ">
+            <button type="button" onClick={() => { setActiveTab("all"); setSortKey("price"); setSortDir("desc"); setPageIndex(0); }} className={`flex min-w-0 flex-col items-center gap-1 whitespace-nowrap border-b-2 px-1 py-2.5 text-[11px] font-semibold sm:shrink-0 sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-sm ${activeTab === "all" ? "border-indigo-400 text-indigo-300" : "border-transparent text-slate-400"}`}>
+              <Database className="hidden h-4 w-4 sm:block" /> 全銘柄
               <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs tabular-nums text-slate-200">{allHits.length.toLocaleString()}</span>
             </button>
             <button
@@ -348,14 +348,14 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                 setSortKey("score");
                 setSortDir("desc");
               }}
-              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+              className={`flex min-w-0 flex-col items-center gap-1 whitespace-nowrap border-b-2 px-1 py-2.5 text-[11px] font-semibold sm:shrink-0 sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-sm transition ${
                 activeTab === "breakout"
                   ? "border-emerald-400 text-emerald-300"
                   : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"
               }`}
             >
-              <TrendingUp className="h-4 w-4" />
-              新高値ブレイク投資（DUKE。式）
+              <TrendingUp className="hidden h-4 w-4 sm:block" />
+              <span>新高値ブレイク<span className="hidden lg:inline">投資（DUKE。式）</span></span>
               <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs tabular-nums text-slate-200">
                 {breakoutHits.length}
               </span>
@@ -369,14 +369,14 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                 setSortKey("score");
                 setSortDir("desc");
               }}
-              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+              className={`flex min-w-0 flex-col items-center gap-1 whitespace-nowrap border-b-2 px-1 py-2.5 text-[11px] font-semibold sm:shrink-0 sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-sm transition ${
                 activeTab === "dividend"
                   ? "border-amber-400 text-amber-300"
                   : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"
               }`}
             >
-              <Coins className="h-4 w-4" />
-              配当ちゅりおさん（高配当株）
+              <Coins className="hidden h-4 w-4 sm:block" />
+              <span><span className="hidden lg:inline">配当ちゅりおさん（</span>高配当株<span className="hidden lg:inline">）</span></span>
               <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs tabular-nums text-slate-200">
                 {dividendHits.length}
               </span>
@@ -390,14 +390,14 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                 setSortKey("score");
                 setSortDir("desc");
               }}
-              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+              className={`flex min-w-0 flex-col items-center gap-1 whitespace-nowrap border-b-2 px-1 py-2.5 text-[11px] font-semibold sm:shrink-0 sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-sm transition ${
                 activeTab === "watchlist"
                   ? "border-indigo-400 text-indigo-300"
                   : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"
               }`}
             >
-              <Star className="h-4 w-4" />
-              ウォッチリスト（比較）
+              <Star className="hidden h-4 w-4 sm:block" />
+              <span>ウォッチリスト<span className="hidden lg:inline">（比較）</span></span>
               <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs tabular-nums text-slate-200">
                 {watchlistHits.length}
               </span>
@@ -419,7 +419,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
         <SectorHeatmap rows={sectorStats} marketDate={dataset.marketDate} />
         {/* KPI Strip + Search */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="grid grid-cols-3 gap-3 lg:col-span-7">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-7">
             <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
               <div className="text-xs font-medium text-slate-500">抽出銘柄数</div>
               <div className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
@@ -437,7 +437,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="col-span-2 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:col-span-1">
               <div className="text-xs font-medium text-slate-500">上位セクター</div>
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {sectorSummary.length > 0 ? (
@@ -457,7 +457,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
           </div>
 
           <div className="flex items-center gap-2 lg:col-span-5">
-            <div className="relative flex-1">
+            <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -472,7 +472,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
               <button
                 type="button"
                 onClick={() => setShowFilters((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-xs transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-xs transition ${
                   showFilters
                     ? "border-indigo-200 bg-indigo-50 text-indigo-700"
                     : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -719,7 +719,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                       minYieldPct: Number(e.target.value),
                     }))
                   }
-                  className="mt-2 w-full accent-amber-600"
+                  className="mt-2 w-full accent-amber-700"
                 />
               </div>
 
@@ -742,7 +742,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                       maxPayoutRatioPct: Number(e.target.value),
                     }))
                   }
-                  className="mt-2 w-full accent-amber-600"
+                  className="mt-2 w-full accent-amber-700"
                 />
               </div>
 
@@ -765,7 +765,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                       minEquityRatioPct: Number(e.target.value),
                     }))
                   }
-                  className="mt-2 w-full accent-amber-600"
+                  className="mt-2 w-full accent-amber-700"
                 />
               </div>
 
@@ -788,7 +788,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                       minNonCutYears: Number(e.target.value),
                     }))
                   }
-                  className="mt-2 w-full accent-amber-600"
+                  className="mt-2 w-full accent-amber-700"
                 />
               </div>
 
@@ -811,7 +811,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                       minMarketCapOku: Number(e.target.value),
                     }))
                   }
-                  className="mt-2 w-full accent-amber-600"
+                  className="mt-2 w-full accent-amber-700"
                 />
               </div>
 
@@ -839,7 +839,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50/90 text-xs font-semibold text-slate-600">
+              <thead className="whitespace-nowrap border-b border-slate-200 bg-slate-50/90 text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="w-10 px-3 py-3.5 text-center">★</th>
                   <th className="px-3 py-3.5">銘柄</th>
@@ -969,7 +969,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
               <tbody className="divide-y divide-slate-100">
                 {currentList.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-6 py-12 text-center text-sm text-slate-500">
+                    <td colSpan={10} className="px-6 py-12 text-center text-sm text-slate-500">
                       条件に一致する銘柄がありません。条件スライダーを緩めるか検索ワードを変更してください。
                     </td>
                   </tr>
@@ -1009,8 +1009,8 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                           </button>
                         </td>
 
-                        <td className="px-3 py-3.5">
-                          <div className="flex items-center gap-2">
+                        <td className="min-w-40 px-3 sm:min-w-52 py-3.5">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
                               {stock.code}
                             </span>
@@ -1027,7 +1027,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                           {stock.quoteDate && stock.quoteDate !== dataset.marketDate && <div className="text-xs font-semibold text-amber-700">株価日: {stock.quoteDate}（基準日と異なる）</div>}
                         </td>
 
-                        <td className="px-3 py-3.5 text-right tabular-nums">
+                        <td className="whitespace-nowrap px-3 py-3.5 text-right tabular-nums">
                           <div className="font-bold text-slate-900">
                             ¥{stock.price.toLocaleString()}
                           </div>
@@ -1045,7 +1045,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                           <Sparkline data={stock.sparkline} positive={(stock.changePct ?? -1) >= 0} />
                         </td>
 
-                        <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums">
+                        <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs tabular-nums">
                           {(() => {
                             const ret = ret25Map.get(stock.code);
                             if (ret == null) return <span className="text-slate-400">—</span>;
@@ -1069,7 +1069,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
 
                         {activeTab === "breakout" && (
                           <>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums">
                               <span
                                 className={
                                   (stock.distanceFromHighPct ?? -Infinity) >= -1.5
@@ -1080,7 +1080,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                                 {stock.distanceFromHighPct == null ? "—" : `${stock.distanceFromHighPct.toFixed(2)}%`}
                               </span>
                             </td>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums">
                               <span
                                 className={
                                   (stock.volumeRatio20d ?? 0) >= 2.0
@@ -1091,13 +1091,13 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                                 {stock.volumeRatio20d == null ? "—" : `${stock.volumeRatio20d.toFixed(2)}倍`}
                               </span>
                             </td>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
                               {stock.consolidationRangePct == null ? "—" : `${stock.consolidationRangePct.toFixed(1)}%`}
                               <span className="ml-1 text-[10px] text-slate-400">
                                 ({stock.breakoutCount == null ? "—" : `${stock.breakoutCount}回目`})
                               </span>
                             </td>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums text-emerald-700">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums text-emerald-700">
                               {(stock.opProfitGrowthPct ?? -1) >= 0 ? "+" : ""}
                               {stock.opProfitGrowthPct == null ? "—" : `${stock.opProfitGrowthPct.toFixed(1)}%`}
                             </td>
@@ -1106,16 +1106,16 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
 
                         {activeTab === "dividend" && (
                           <>
-                            <td className="px-3 py-3.5 text-right font-mono text-sm font-bold tabular-nums text-amber-700">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-sm font-bold tabular-nums text-amber-700">
                               {stock.dividendYieldPct == null ? "—" : `${stock.dividendYieldPct.toFixed(2)}%`}
                             </td>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
                               {stock.payoutRatioPct == null ? "—" : `${stock.payoutRatioPct.toFixed(1)}%`}
                             </td>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
                               {stock.equityRatioPct == null ? "—" : `${stock.equityRatioPct.toFixed(1)}%`}
                             </td>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums text-slate-800">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums text-slate-800">
                               {stock.consecutiveNonCutYears == null ? "—" : `${stock.consecutiveNonCutYears}年`}
                             </td>
                           </>
@@ -1123,22 +1123,22 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
 
                         {(activeTab === "watchlist" || activeTab === "all") && (
                           <>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
                               {stock.distanceFromHighPct == null ? "—" : `${stock.distanceFromHighPct.toFixed(2)}%`}
                             </td>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
                               {stock.volumeRatio20d == null ? "—" : `${stock.volumeRatio20d.toFixed(2)}倍`}
                             </td>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs font-bold tabular-nums text-amber-700">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs font-bold tabular-nums text-amber-700">
                               {stock.dividendYieldPct == null ? "—" : `${stock.dividendYieldPct.toFixed(2)}%`}
                             </td>
-                            <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
+                            <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700">
                               {stock.equityRatioPct == null ? "—" : `${stock.equityRatioPct.toFixed(1)}%`}
                             </td>
                           </>
                         )}
 
-                        <td className="px-3 py-3.5 text-right">
+                        <td className="whitespace-nowrap px-3 py-3.5 text-right">
                           <span
                             className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${
                               score >= 80
@@ -1158,7 +1158,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
               </tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between gap-3 border-t border-slate-200 p-3 text-sm">
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200 p-3 text-xs sm:text-sm">
             <span>{currentList.length ? page * pageSize + 1 : 0}–{Math.min((page + 1) * pageSize, currentList.length)} / {currentList.length.toLocaleString()}銘柄</span>
             <div className="flex gap-2 items-center"><button type="button" disabled={page===0} onClick={()=>setPageIndex(page-1)} className="rounded border px-3 py-1 disabled:opacity-40">前へ</button><span>{page+1} / {pageCount}</span><button type="button" disabled={page+1>=pageCount} onClick={()=>setPageIndex(page+1)} className="rounded border px-3 py-1 disabled:opacity-40">次へ</button></div>
           </div>

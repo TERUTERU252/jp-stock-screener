@@ -10,7 +10,7 @@ import {
   sentimentTone,
 } from "@/lib/sentiment";
 
-const GAUGE = { width: 260, height: 156, cx: 130, cy: 130, r: 100, stroke: 18 };
+const GAUGE = { width: 260, height: 156, cx: 130, cy: 126, r: 100, stroke: 18 };
 
 function polar(score: number) {
   const clamped = Math.min(100, Math.max(0, score));
@@ -21,72 +21,46 @@ function polar(score: number) {
   };
 }
 
+// 目盛り全体で180度なので、どの区間も常に「短い方の弧」（large-arc-flag = 0）になる
 function arcPath(from: number, to: number) {
   const start = polar(from);
   const end = polar(to);
-  const largeArc = Math.abs(to - from) > 50 ? 1 : 0;
-  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${GAUGE.r} ${GAUGE.r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${GAUGE.r} ${GAUGE.r} 0 0 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
 function Gauge({ score }: { score: number }) {
   const tone = sentimentTone(score);
-  const needle = polar(score);
-  const value = Math.max(score, 0.6);
+  const marker = polar(score);
 
   return (
     <svg
       viewBox={`0 0 ${GAUGE.width} ${GAUGE.height}`}
-      className="w-full max-w-[260px]"
+      className="h-auto w-full max-w-[260px]"
       role="img"
-      aria-label={`日本版グリード指数 ${score}点`}
+      aria-label={`日本版グリード指数 ${score}点 ${tone.label}`}
     >
-      <defs>
-        <linearGradient id="jp-fg-gradient" x1={GAUGE.cx - GAUGE.r} y1="0" x2={GAUGE.cx + GAUGE.r} y2="0">
-          <stop offset="0%" stopColor="#1d4ed8" />
-          <stop offset="35%" stopColor="#3b82f6" />
-          <stop offset="55%" stopColor="#94a3b8" />
-          <stop offset="75%" stopColor="#f59e0b" />
-          <stop offset="100%" stopColor="#dc2626" />
-        </linearGradient>
-      </defs>
+      {[0, 20, 40, 60, 80].map((from) => (
+        <path
+          key={from}
+          d={arcPath(from + (from === 0 ? 0 : 0.6), from + (from === 80 ? 20 : 19.4))}
+          fill="none"
+          stroke={sentimentTone(from).hex}
+          strokeOpacity={sentimentTone(from).label === tone.label ? 1 : 0.28}
+          strokeWidth={GAUGE.stroke}
+        />
+      ))}
+      <circle cx={marker.x} cy={marker.y} r="11" fill="#ffffff" stroke="#0f172a" strokeWidth="4" />
 
-      <path
-        d={arcPath(0.001, 99.999)}
-        fill="none"
-        stroke="#e2e8f0"
-        strokeWidth={GAUGE.stroke}
-        strokeLinecap="round"
-      />
-      <path
-        d={arcPath(0.001, value)}
-        fill="none"
-        stroke="url(#jp-fg-gradient)"
-        strokeWidth={GAUGE.stroke}
-        strokeLinecap="round"
-      />
-
-      <line
-        x1={GAUGE.cx}
-        y1={GAUGE.cy}
-        x2={needle.x}
-        y2={needle.y}
-        stroke="#0f172a"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-      <circle cx={GAUGE.cx} cy={GAUGE.cy} r="9" fill="#0f172a" />
-      <circle cx={GAUGE.cx} cy={GAUGE.cy} r="4" fill="#f8fafc" />
-
-      <text x={GAUGE.cx} y={GAUGE.cy - 34} textAnchor="middle" className="fill-slate-900" fontSize="40" fontWeight="700">
+      <text x={GAUGE.cx} y={GAUGE.cy - 24} textAnchor="middle" fill="#0f172a" fontSize="46" fontWeight="700">
         {score}
       </text>
-      <text x={GAUGE.cx} y={GAUGE.cy + 22} textAnchor="middle" fill={tone.hex} fontSize="15" fontWeight="700">
+      <text x={GAUGE.cx} y={GAUGE.cy} textAnchor="middle" fill={tone.hex} fontSize="15" fontWeight="700">
         {tone.label}
       </text>
-      <text x={GAUGE.cx - GAUGE.r} y={GAUGE.cy + 26} textAnchor="middle" fill="#94a3b8" fontSize="11">
+      <text x={GAUGE.cx - GAUGE.r} y={GAUGE.cy + 24} textAnchor="middle" fill="#64748b" fontSize="11">
         0
       </text>
-      <text x={GAUGE.cx + GAUGE.r} y={GAUGE.cy + 26} textAnchor="middle" fill="#94a3b8" fontSize="11">
+      <text x={GAUGE.cx + GAUGE.r} y={GAUGE.cy + 24} textAnchor="middle" fill="#64748b" fontSize="11">
         100
       </text>
     </svg>
@@ -94,42 +68,46 @@ function Gauge({ score }: { score: number }) {
 }
 
 function HistoryChart({ history }: { history: SentimentPoint[] }) {
-  if (history.length < 2) return null;
-  const width = 560;
-  const height = 104;
+  if (history.length < 2) {
+    return <p className="py-4 text-center text-[11px] text-slate-500">推移を表示できるデータがまだありません</p>;
+  }
+  const width = 320;
+  const height = 96;
+  const left = 24;
+  const right = 8;
   const pad = 8;
-  const x = (i: number) => pad + (i / (history.length - 1)) * (width - pad * 2);
+  const x = (i: number) => left + (i / (history.length - 1)) * (width - left - right);
   const y = (v: number) => height - pad - (v / 100) * (height - pad * 2);
   const points = history.map((h, i) => `${x(i).toFixed(1)},${y(h.score).toFixed(1)}`).join(" ");
   const last = history[history.length - 1];
   const tone = sentimentTone(last.score);
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-24 w-full" role="img" aria-label="指数の推移">
-      {[20, 40, 60, 80].map((line) => (
-        <line
-          key={line}
-          x1={pad}
-          y1={y(line)}
-          x2={width - pad}
-          y2={y(line)}
-          stroke="#e2e8f0"
-          strokeWidth="1"
-          strokeDasharray="3 4"
-          vectorEffect="non-scaling-stroke"
+    <div>
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label="指数の推移">
+        {[0, 50, 100].map((line) => (
+          <g key={line}>
+            <line x1={left} y1={y(line)} x2={width - right} y2={y(line)} stroke="#cbd5e1" strokeDasharray="3 4" />
+            <text x={left - 5} y={y(line) + 3} textAnchor="end" fill="#64748b" fontSize="9">
+              {line}
+            </text>
+          </g>
+        ))}
+        <polyline
+          fill="none"
+          stroke={tone.hex}
+          strokeWidth="2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          points={points}
         />
-      ))}
-      <polyline
-        fill="none"
-        stroke={tone.hex}
-        strokeWidth="2"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        points={points}
-        vectorEffect="non-scaling-stroke"
-      />
-      <circle cx={x(history.length - 1)} cy={y(last.score)} r="3.5" fill={tone.hex} />
-    </svg>
+        <circle cx={x(history.length - 1)} cy={y(last.score)} r="3.5" fill={tone.hex} />
+      </svg>
+      <div className="flex justify-between pl-6 pr-2 text-[10px] tabular-nums text-slate-500">
+        <span>{history[0].date.slice(5).replace("-", "/")}</span>
+        <span>{last.date.slice(5).replace("-", "/")}</span>
+      </div>
+    </div>
   );
 }
 
@@ -159,10 +137,12 @@ export function MarketSentimentCard({ sentiment, marketDate, totalStocks }: Mark
   const tone = sentimentTone(sentiment.score);
   const delta = sentimentDelta(sentiment);
   const available = sentiment.components.filter((c) => c.score != null);
+  // 利用できた要素が少ない日のスコアは比較できないため、現在と同じ充足率の日だけを描く
+  const comparableHistory = sentiment.history.filter((h) => h.coverage >= sentiment.coverage);
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-5">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
             <Activity className="h-4 w-4 text-indigo-600" />
@@ -190,7 +170,7 @@ export function MarketSentimentCard({ sentiment, marketDate, totalStocks }: Mark
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 p-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 p-4 sm:p-5 lg:grid-cols-12">
         <div className="flex flex-col items-center justify-center gap-2 rounded-xl bg-slate-50/70 p-3 lg:col-span-4">
           <Gauge score={sentiment.score} />
           <div className="flex items-center gap-3 text-xs text-slate-600">
@@ -205,19 +185,19 @@ export function MarketSentimentCard({ sentiment, marketDate, totalStocks }: Mark
               </span>
             </span>
             <span className="text-slate-300">|</span>
-            <span>60営業日推移</span>
+            <span>直近{comparableHistory.length}営業日の推移</span>
           </div>
-          <div className="w-full">
-            <HistoryChart history={sentiment.history} />
+          <div className="w-full max-w-sm">
+            <HistoryChart history={comparableHistory} />
           </div>
         </div>
 
         <div className="lg:col-span-8">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid h-full grid-cols-2 gap-2 sm:gap-3">
             {sentiment.components.map((component) => {
               const componentTone = sentimentTone(component.score);
               return (
-                <div key={component.key} className="rounded-xl border border-slate-200 p-3">
+                <div key={component.key} className="flex min-w-0 flex-col justify-center rounded-xl border border-slate-200 p-3">
                   <div className="flex items-start justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-700" title={component.description}>
                       {component.label}
@@ -243,9 +223,9 @@ export function MarketSentimentCard({ sentiment, marketDate, totalStocks }: Mark
         </div>
       </div>
 
-      <div className="flex flex-wrap items-start gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-[11px] leading-relaxed text-slate-500">
+      <div className="flex items-start gap-2 border-t border-slate-100 bg-slate-50/60 px-4 sm:px-5 py-3 text-[11px] leading-relaxed text-slate-500">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <p>
+        <p className="min-w-0 flex-1">
           指数は {sentiment.method} で算出（利用可能 {available.length}/{sentiment.components.length} 要素、重み合計
           {" "}{Math.round(sentiment.coverage * 100)}%）。
           {sentiment.provisional

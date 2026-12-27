@@ -90,9 +90,9 @@ export function StockDetailModal({
         className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between border-b border-slate-200 bg-white/95 px-6 py-4 backdrop-blur">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-4 sm:px-6 backdrop-blur">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-semibold text-white">
                 {stock.code}
               </span>
@@ -104,7 +104,7 @@ export function StockDetailModal({
             <h2 className="mt-1.5 text-xl font-bold text-slate-900">{stock.name}</h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => onToggleStar(stock.code)}
@@ -128,7 +128,7 @@ export function StockDetailModal({
           </div>
         </div>
 
-        <div className="space-y-6 p-6">
+        <div className="space-y-5 p-4 sm:p-6">
           {/* Price & Chart Summary */}
           <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-3">
             <div>
@@ -178,7 +178,7 @@ export function StockDetailModal({
               <div className="rounded-lg bg-white p-2 border border-slate-200/80">
                 <div className="text-slate-500">ROE / 営利率</div>
                 <div className="font-semibold tabular-nums text-slate-900">
-                  {stock.roePct ?? "-"}% / {stock.opMarginPct}%
+                  {stock.roePct ?? "-"}% / {stock.opMarginPct ?? "-"}%
                 </div>
               </div>
             </div>
@@ -198,10 +198,10 @@ export function StockDetailModal({
             <div className="rounded-xl border border-slate-200 p-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 font-bold text-slate-900">
-                  <TrendingUp className="h-4 w-4 text-emerald-600" />
+                  <TrendingUp className="h-4 w-4 shrink-0 text-emerald-600" />
                   新高値ブレイク（DUKE。式）
                 </div>
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                   適合度 {breakoutScore}点
                 </span>
               </div>
@@ -225,10 +225,10 @@ export function StockDetailModal({
             <div className="rounded-xl border border-slate-200 p-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 font-bold text-slate-900">
-                  <ShieldCheck className="h-4 w-4 text-amber-600" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600" />
                   配当ちゅりおさん（高配当株）
                 </div>
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
                   適合度 {dividendScore}点
                 </span>
               </div>
