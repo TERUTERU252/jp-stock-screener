@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { computeSentiment } from './lib/sentiment.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -48,14 +49,28 @@ export function toStock(entry, chartRes, summaryRes) {
   };
 }
 
-export function makeSnapshot({stocks, universeDate, expectedCount, updatedAt = new Date().toISOString(), priorDate}) {
+/** 銘柄の日足系列（センチメント算出用）。row = [date, close, high, low, volume] */
+export function toSeries(entry, chartRes) {
+  const [code, , , sector] = entry;
+  const rows = (chartRes?.quotes ?? [])
+    .filter(q => q.date != null && Number.isFinite(new Date(q.date).getTime()))
+    .map(q => ({date: marketDay(q.date), close: num(q.close), high: num(q.high), low: num(q.low), volume: num(q.volume)}))
+    .filter(r => r.close != null && r.close > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return {code, sector, rows};
+}
+
+export function makeSnapshot({stocks, series, universeDate, expectedCount, updatedAt = new Date().toISOString(), priorDate}) {
   if (!stocks.length) throw new Error('No valid quotes; preserving previous screening.json');
   const marketDate = stocks.reduce((date,s) => s.quoteDate>date ? s.quoteDate : date, '');
   if (priorDate && marketDate < priorDate) throw new Error(`Quotes older than previous snapshot (${marketDate} < ${priorDate}); preserving previous data`);
   if (marketDate > marketDay(updatedAt)) throw new Error('Future market date; preserving previous data');
   const freshCount = stocks.filter(s=>s.quoteDate===marketDate).length;
-  return {schemaVersion: 2, updatedAt, marketDate, universeDate, source:'yahoo', expectedCount,
+  // センチメントは取得できた系列全体から算出する（欠損要素は自動的に除外される）
+  const sentiment = series?.length ? computeSentiment(series, {historyDays: 60}) : null;
+  return {schemaVersion: 3, updatedAt, marketDate, universeDate, source:'yahoo', expectedCount,
     totalCount:stocks.length, freshCount, missingCount:expectedCount-stocks.length,
+    sentiment,
     stocks:[...stocks].sort((a,b)=>a.code.localeCompare(b.code))};
 }
 
@@ -69,6 +84,7 @@ function loadUniverse() {
 export async function fetchAll(yf, entries, {period1,period2, concurrency=3, delayMs=750, log=console, wait=sleep}={}) {
   let cursor=0, rateLimited=false, completed=0;
   const stocks=[];
+  const series=[];
   const isRateLimit = err => /429|too many requests|rate limit/i.test(String(err?.message ?? err)) || err?.status===429;
   async function request(fn) {
     if (rateLimited) throw new Error('Rate limit: stopped new requests');
@@ -96,7 +112,10 @@ export async function fetchAll(yf, entries, {period1,period2, concurrency=3, del
         try { summary=await request(()=>yf.quoteSummary(symbol,{modules:['price','summaryDetail','defaultKeyStatistics','financialData']})); }
         catch(err) { log.warn(`Fundamentals unavailable ${symbol}: ${err.message}`); }
         const stock=toStock(entry,chart,summary);
-        if(stock) stocks.push(stock);
+        if(stock) {
+          series.push(toSeries(entry,chart));
+          stocks.push(stock);
+        }
         else log.warn(`No usable price ${symbol}`);
       } catch(err) { log.warn(`Quote unavailable ${symbol}: ${err.message}`); }
       completed++;
@@ -107,7 +126,7 @@ export async function fetchAll(yf, entries, {period1,period2, concurrency=3, del
   await Promise.all(Array.from({length:Math.min(concurrency,entries.length)},worker));
   // Do not bypass a provider's limit or promote a systemic partial failure.
   if (rateLimited) throw new Error(`Yahoo rate limited (${completed}/${entries.length}); preserving previous snapshot`);
-  return stocks;
+  return {stocks, series};
 }
 
 async function main() {
@@ -119,10 +138,10 @@ async function main() {
   const testMode=Boolean(process.env.SCREEN_TEST_SYMBOLS);
   if (!selected.length) throw new Error('No symbols selected');
   console.log(`JPX ${universeDate}: ${entries.length} ordinary shares; querying ${selected.length}`);
-  const result=await fetchAll(yf,selected,{period1,period2});
+  const {stocks:result, series}=await fetchAll(yf,selected,{period1,period2});
   const outPath=path.join(ROOT_DIR,'public','data','screening.json');
   const prior=fs.existsSync(outPath) ? JSON.parse(fs.readFileSync(outPath,'utf8')) : null;
-  const snapshot=makeSnapshot({stocks:result,universeDate,expectedCount:selected.length,priorDate:testMode?null:prior?.marketDate});
+  const snapshot=makeSnapshot({stocks:result, series, universeDate, expectedCount:selected.length, priorDate:testMode?null:prior?.marketDate});
   if(testMode) { console.log(JSON.stringify(snapshot,null,2)); return; }
   const tmp=outPath+'.tmp';
   fs.mkdirSync(path.dirname(outPath),{recursive:true});

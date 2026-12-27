@@ -32,10 +32,15 @@ import {
   exportStocksToCsv,
   filterBreakoutStocks,
   filterDividendStocks,
+  marketMedianReturn,
+  trailingReturnPct,
 } from "@/lib/screener";
+import { sentimentTone } from "@/lib/sentiment";
 import { Sparkline } from "./Sparkline";
 import { StockDetailModal } from "./StockDetailModal";
 import { JQuantsGuideModal } from "./JQuantsGuideModal";
+import { MarketSentimentCard } from "./MarketSentimentCard";
+import { SectorHeatmap } from "./SectorHeatmap";
 
 interface ScreenerDashboardProps {
   dataset: ScreeningDataset;
@@ -53,7 +58,8 @@ type SortKey =
   | "payoutRatioPct"
   | "equityRatioPct"
   | "consecutiveNonCutYears"
-  | "marketCapOku";
+  | "marketCapOku"
+  | "ret25Pct";
 
 const WATCHLIST_STORAGE_KEY = "jp-screener-watchlist-v1";
 const BREAKOUT_FILTERS_KEY = "jp-screener-breakout-filters-v1";
@@ -119,6 +125,42 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
   };
 
   const freshStocks = useMemo(() => dataset.stocks.filter(s => !s.quoteDate || s.quoteDate === dataset.marketDate), [dataset.stocks, dataset.marketDate]);
+
+  // 25営業日リターン（sparkline から算出）と市場中央値。相対強度の基準に使う。
+  const ret25Map = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of dataset.stocks) {
+      const ret = trailingReturnPct(s.sparkline, 25);
+      if (ret != null) map.set(s.code, ret);
+    }
+    return map;
+  }, [dataset.stocks]);
+
+  const marketRet25 = useMemo(() => marketMedianReturn(freshStocks, 25), [freshStocks]);
+
+  const sectorStats = useMemo(() => {
+    type Acc = { sector: string; count: number; retSum: number; retCount: number; highBreak: number };
+    const map = new Map<string, Acc>();
+    for (const s of freshStocks) {
+      const key = s.sector || "不明";
+      const row = map.get(key) ?? { sector: key, count: 0, retSum: 0, retCount: 0, highBreak: 0 };
+      row.count += 1;
+      if (s.is52wHighBreak) row.highBreak += 1;
+      const ret = ret25Map.get(s.code);
+      if (ret != null) {
+        row.retSum += ret;
+        row.retCount += 1;
+      }
+      map.set(key, row);
+    }
+    return [...map.values()].map((row) => ({
+      sector: row.sector,
+      count: row.count,
+      highBreakCount: row.highBreak,
+      avgRet25Pct: row.retCount ? row.retSum / row.retCount : null,
+      avgChangePct: null,
+    }));
+  }, [freshStocks, ret25Map]);
   const allHits = useMemo(() => {
     const q = query.trim().toLowerCase();
     return dataset.stocks.filter(s => !q || [s.code, s.name, s.sector].some(x => x.toLowerCase().includes(q)));
@@ -161,7 +203,8 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
             ? computeDividendScore(item)
             : computeBreakoutScore(item);
         }
-        return item[sortKey];
+        if (sortKey === "ret25Pct") return ret25Map.get(item.code) ?? null;
+        return (item as unknown as Record<string, number | null>)[sortKey] ?? null;
       };
       const av = getValue(a), bv = getValue(b);
       if (av == null || bv == null) return av == null ? (bv == null ? 0 : 1) : -1;
@@ -169,7 +212,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
       return sortDir === "asc" ? diff : -diff;
     });
     return sorted;
-  }, [activeTab, breakoutHits, dividendHits, watchlistHits, allHits, sortKey, sortDir]);
+  }, [activeTab, breakoutHits, dividendHits, watchlistHits, allHits, sortKey, sortDir, ret25Map]);
 
   const pageSize = 100;
   const pageCount = Math.max(1, Math.ceil(currentList.length / pageSize));
@@ -239,6 +282,17 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {dataset.sentiment && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  sentimentTone(dataset.sentiment.score).chip
+                }`}
+                title="日本版グリード指数（JP Fear & Greed）"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                地合い {dataset.sentiment.score}・{dataset.sentiment.label}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setShowJQuantsModal(true)}
@@ -355,6 +409,14 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
         {dataset.source === "yahoo" && dataset.expectedCount == null && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">旧形式の取得データです。全銘柄の新しい取得結果は日次更新が完了した後に表示されます。</div>}
         {dataset.expectedCount != null && <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600">JPX銘柄一覧: {dataset.universeDate}　取得 {dataset.stocks.length.toLocaleString()} / {dataset.expectedCount.toLocaleString()}　未取得 {dataset.missingCount?.toLocaleString()}　基準日一致 {dataset.freshCount?.toLocaleString()}。基準日が異なる銘柄は全銘柄・ウォッチリストのみ表示します。未確認の指標は「—」で表示します。</div>}
+
+        <MarketSentimentCard
+          sentiment={dataset.sentiment ?? null}
+          marketDate={dataset.marketDate}
+          totalStocks={dataset.stocks.length}
+        />
+
+        <SectorHeatmap rows={sectorStats} marketDate={dataset.marketDate} />
         {/* KPI Strip + Search */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="grid grid-cols-3 gap-3 lg:col-span-7">
@@ -791,6 +853,15 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
                     </button>
                   </th>
                   <th className="px-3 py-3.5">30日推移</th>
+                  <th className="px-3 py-3.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => handleSort("ret25Pct")}
+                      className="inline-flex items-center gap-1 hover:text-slate-900"
+                    >
+                      25日リターン {renderSortIcon("ret25Pct")}
+                    </button>
+                  </th>
 
                   {activeTab === "breakout" && (
                     <>
@@ -972,6 +1043,28 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
 
                         <td className="px-3 py-3.5">
                           <Sparkline data={stock.sparkline} positive={(stock.changePct ?? -1) >= 0} />
+                        </td>
+
+                        <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums">
+                          {(() => {
+                            const ret = ret25Map.get(stock.code);
+                            if (ret == null) return <span className="text-slate-400">—</span>;
+                            const rs = marketRet25 == null ? null : ret - marketRet25;
+                            return (
+                              <div>
+                                <span className={`font-bold ${ret >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                                  {ret >= 0 ? "+" : ""}
+                                  {ret.toFixed(1)}%
+                                </span>
+                                {rs != null && (
+                                  <div className="text-[10px] text-slate-400">
+                                    市場比 {rs >= 0 ? "+" : ""}
+                                    {rs.toFixed(1)}pt
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {activeTab === "breakout" && (

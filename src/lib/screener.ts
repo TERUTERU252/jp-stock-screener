@@ -103,6 +103,26 @@ export function computeDividendScore(s: StockItem): number {
   return Math.min(100, Math.round(score));
 }
 
+/** 直近 N 営業日リターン（%）。sparkline は古い順の終値配列。 */
+export function trailingReturnPct(sparkline: number[] | undefined, periods = 25): number | null {
+  if (!Array.isArray(sparkline) || sparkline.length < periods + 1) return null;
+  const latest = sparkline[sparkline.length - 1];
+  const base = sparkline[sparkline.length - 1 - periods];
+  if (!Number.isFinite(latest) || !Number.isFinite(base) || base <= 0) return null;
+  return ((latest - base) / base) * 100;
+}
+
+/** 市場全体の N 営業日リターン中央値（%）。相対強度の基準値。 */
+export function marketMedianReturn(stocks: StockItem[], periods = 25): number | null {
+  const values = stocks
+    .map((s) => trailingReturnPct(s.sparkline, periods))
+    .filter((v): v is number => v != null)
+    .sort((a, b) => a - b);
+  if (!values.length) return null;
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+}
+
 export function exportStocksToCsv(stocks: StockItem[], filename: string): void {
   const headers = [
     "コード",
@@ -117,6 +137,7 @@ export function exportStocksToCsv(stocks: StockItem[], filename: string): void {
     "52週高値乖離(%)",
     "出来高倍率(20日)",
     "保ち合い値幅(%)",
+    "25日リターン(%)",
     "配当利回り(%)",
     "配当性向(%)",
     "自己資本比率（概算）(%)",
@@ -138,6 +159,7 @@ export function exportStocksToCsv(stocks: StockItem[], filename: string): void {
     s.distanceFromHighPct,
     s.volumeRatio20d,
     s.consolidationRangePct,
+    trailingReturnPct(s.sparkline, 25) ?? "",
     s.dividendYieldPct,
     s.payoutRatioPct,
     s.equityRatioPct,

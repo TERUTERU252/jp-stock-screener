@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toStock, makeSnapshot, fetchAll, marketDay } from './yahoo_fetch.mjs';
+import { toStock, makeSnapshot, fetchAll, marketDay, toSeries } from './yahoo_fetch.mjs';
 
 const entry=['464A','QPSホールディングス','グロース','情報・通信業'];
 const quote=(date, close=120)=>({date:new Date(date+'T00:00:00Z'),close,high:close+1,low:close-1,volume:10});
@@ -18,7 +18,7 @@ test('Japanese market date derives from quote, not execution date',()=>{
 test('missing first ticker and mixed dates use successful quotes, retaining all acquired rows',async()=>{
   const entries=[['1111','missing','プライム','業種'],entry,['2222','older','スタンダード','業種']];
   const yf={async chart(symbol){if(symbol==='1111.T') throw new Error('missing');return {quotes:[quote(symbol==='464A.T'?'2026-12-25':'2026-12-24')]};},async quoteSummary(){throw new Error('missing fundamentals')}};
-  const stocks=await fetchAll(yf,entries,options);
+  const {stocks}=await fetchAll(yf,entries,options);
   const out=makeSnapshot({stocks,universeDate:'2026-11-30',expectedCount:3,updatedAt:'2026-12-28T08:00:00Z'});
   assert.equal(out.marketDate,'2026-12-25'); assert.equal(out.totalCount,2); assert.equal(out.freshCount,1); assert.equal(out.missingCount,1);
   assert.equal(out.stocks.find(s=>s.code==='464A').dividendYieldPct,null);
@@ -42,10 +42,23 @@ test('rate limits fail without scheduling additional requests',async()=>{
   assert.equal(calls,1);
 });
 
-test('no fixed limit: all 3689 simulated quotes preserved',async()=>{
-  const entries=Array.from({length:3689},(_,i)=>[String(i+1000),'test','プライム','業種']);
+test('no fixed limit: all 3689 simulated quotes preserved',async()=>{  const entries=Array.from({length:3689},(_,i)=>[String(i+1000),'test','プライム','業種']);
   const yf={async chart(){return{quotes:[quote('2026-12-25')]};},async quoteSummary(){return {}}};
-  const stocks=await fetchAll(yf,entries,options);
+  const {stocks}=await fetchAll(yf,entries,options);
   const out=makeSnapshot({stocks,expectedCount:entries.length,updatedAt:'2026-12-28T08:00:00Z'});
   assert.equal(out.stocks.length,3689);assert.equal(out.freshCount,3689);assert.equal(out.missingCount,0);
+});
+
+test('取得した日足系列からセンチメントが付与される',()=>{
+  const start=Date.UTC(2026,0,1);
+  const quotes=Array.from({length:260},(_,i)=>({date:new Date(start+i*86400000),close:100+i,high:101+i,low:99+i,volume:1000+i}));
+  const chart={quotes};
+  const series=toSeries(entry,chart);
+  const stock=toStock(entry,chart,null);
+  const snap=makeSnapshot({stocks:[stock],series:[series],expectedCount:1,updatedAt:'2027-01-30T00:00:00Z'});
+  assert.equal(snap.schemaVersion,3);
+  assert.ok(snap.sentiment);
+  assert.ok(snap.sentiment.score>=0 && snap.sentiment.score<=100);
+  assert.equal(snap.sentiment.universeSize,1);
+  assert.ok(snap.sentiment.components.length>0);
 });
