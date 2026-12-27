@@ -7,28 +7,29 @@ export interface StockItem {
   market: MarketType | string;
   sector: string;
   price: number;
-  changePct: number;
-  marketCapOku: number;
-  turnoverOku: number;
+  quoteDate?: string;
+  changePct: number | null;
+  marketCapOku: number | null;
+  turnoverOku: number | null;
   // 新高値ブレイク投資（DUKE。式）向け指標
-  high52w: number;
-  distanceFromHighPct: number;
+  high52w: number | null;
+  distanceFromHighPct: number | null;
   is52wHighBreak: boolean;
-  volumeRatio20d: number;
-  consolidationRangePct: number;
-  breakoutCount: number;
+  volumeRatio20d: number | null;
+  consolidationRangePct: number | null;
+  breakoutCount: number | null;
   // 配当ちゅりおさん向け指標
-  dividendYieldPct: number;
-  payoutRatioPct: number;
-  equityRatioPct: number;
-  consecutiveNonCutYears: number;
+  dividendYieldPct: number | null;
+  payoutRatioPct: number | null;
+  equityRatioPct: number | null;
+  consecutiveNonCutYears: number | null;
   // 共通ファンダメンタル指標
   per: number | null;
   pbr: number | null;
   roePct: number | null;
-  opMarginPct: number;
-  salesGrowthPct: number;
-  opProfitGrowthPct: number;
+  opMarginPct: number | null;
+  salesGrowthPct: number | null;
+  opProfitGrowthPct: number | null;
   bigChangeNote: string;
   sparkline: number[];
 }
@@ -38,10 +39,15 @@ export interface ScreeningDataset {
   marketDate: string;
   source: "sample" | "jquants" | "yahoo";
   totalCount: number;
+  schemaVersion?: number;
+  universeDate?: string;
+  expectedCount?: number;
+  freshCount?: number;
+  missingCount?: number;
   stocks: StockItem[];
 }
 
-export type ScreenerTabId = "breakout" | "dividend" | "watchlist";
+export type ScreenerTabId = "all" | "breakout" | "dividend" | "watchlist";
 
 export interface BreakoutFilters {
   market: "ALL" | MarketType;
@@ -66,3 +72,4 @@ export interface DividendFilters {
 }
 
 export type SortDirection = "asc" | "desc";
+
