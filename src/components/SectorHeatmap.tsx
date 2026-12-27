@@ -42,7 +42,7 @@ export function SectorHeatmap({ rows, marketDate }: SectorHeatmapProps) {
     .reverse();
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -53,7 +53,7 @@ export function SectorHeatmap({ rows, marketDate }: SectorHeatmapProps) {
             東証33業種を25営業日の平均リターンで色分け。相場の物色がどこに向かっているかを俯瞰できます（基準日 {marketDate}）
           </p>
         </div>
-        <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500">
           <span className="inline-flex items-center gap-1">
             <span className="h-3 w-3 rounded-sm border border-sky-700 bg-sky-700" />-8%以下
           </span>
