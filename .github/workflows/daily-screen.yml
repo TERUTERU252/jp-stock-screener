@@ -39,7 +39,7 @@ jobs:
         run: npm ci
 
       - name: Test screening data safeguards
-        run: node --test scripts/yahoo_fetch.test.mjs
+        run: npm test
 
       - name: Run daily stock screener (Yahoo Finance)
         run: npm run screen

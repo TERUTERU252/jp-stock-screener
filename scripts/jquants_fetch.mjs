@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { computeSentiment } from "./lib/sentiment.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
@@ -154,6 +155,17 @@ async function processStock(info, apiKey, fromDate, toDate) {
 
   return {
     latestDate: latest.Date,
+    series: {
+      code: String(info.Code).slice(0, 4),
+      sector: info.S33Nm || "",
+      rows: quotes.map((q) => [
+        q.Date,
+        Number(q.AdjC ?? q.C),
+        Number(q.AdjH ?? q.H),
+        Number(q.AdjL ?? q.L),
+        Number(q.AdjVo ?? q.Vo),
+      ]),
+    },
     item: {
       code: String(info.Code).slice(0, 4),
       jquantsCode: String(info.Code),
@@ -241,6 +253,7 @@ async function main() {
 
   console.log(`2/3 株価・財務データを取得中 (対象: ${targets.length} 銘柄, 期間: ${fromDate} ~ ${toDate})...`);
   const stocks = [];
+  const series = [];
   let latestMarketDate = toDate;
   const CONCURRENCY = 1;
   let index = 0;
@@ -256,6 +269,7 @@ async function main() {
         const res = await processStock(info, apiKey, fromDate, toDate);
         if (res) {
           stocks.push(res.item);
+          series.push(res.series);
           if (res.latestDate > latestMarketDate) latestMarketDate = res.latestDate;
         }
       } catch (err) {
@@ -277,10 +291,12 @@ async function main() {
     outPath,
     JSON.stringify(
       {
+        schemaVersion: 3,
         updatedAt: new Date().toISOString(),
         marketDate: latestMarketDate,
         source: "jquants",
         totalCount: stocks.length,
+        sentiment: series.length ? computeSentiment(series, { historyDays: 60 }) : null,
         stocks,
       },
       null,

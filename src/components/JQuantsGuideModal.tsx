@@ -85,12 +85,14 @@ export function JQuantsGuideModal({
               2. 手動で最新データ取得（Node.js または Python）
             </div>
             <pre className="overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">
-{`# Node.js 版（追加インストール不要）
+{`# Yahoo Finance（無料・既定／センチメント込み）
 npm run screen
 
-# または Python 版
-pip install -r scripts/requirements.txt
-python scripts/jquants_screener.py`}
+# J-Quants API v2（Node.js 版／センチメント込み）
+npm run screen:jquants
+
+# 指数だけ暫定再計算（既存JSONから）
+npm run sentiment`}
             </pre>
             <p className="text-xs text-slate-500">
               実行すると <code className="rounded bg-slate-100 px-1">public/data/screening.json</code> が更新され、即座に画面へ反映されます。

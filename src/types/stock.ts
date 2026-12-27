@@ -34,6 +34,37 @@ export interface StockItem {
   sparkline: number[];
 }
 
+export interface SentimentComponent {
+  key: string;
+  label: string;
+  weight: number;
+  unit: string;
+  description: string;
+  raw: number | null;
+  score: number | null;
+}
+
+export interface SentimentPoint {
+  date: string;
+  score: number;
+  coverage: number;
+}
+
+export interface MarketSentiment {
+  version: number;
+  method: string;
+  asOf: string;
+  score: number;
+  label: string;
+  zone: string;
+  coverage: number;
+  components: SentimentComponent[];
+  history: SentimentPoint[];
+  universeSize: number;
+  tradingDays: number;
+  provisional: boolean;
+}
+
 export interface ScreeningDataset {
   updatedAt: string;
   marketDate: string;
@@ -44,6 +75,7 @@ export interface ScreeningDataset {
   expectedCount?: number;
   freshCount?: number;
   missingCount?: number;
+  sentiment?: MarketSentiment | null;
   stocks: StockItem[];
 }
 

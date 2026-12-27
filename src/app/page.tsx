@@ -8,7 +8,7 @@ function loadScreeningDataset(): ScreeningDataset {
   const raw = fs.readFileSync(filePath, "utf-8");
   const dataset = JSON.parse(raw) as ScreeningDataset;
   // Old Yahoo snapshots used guessed dividend history rather than actual records.
-  if (dataset.source === "yahoo" && !dataset.schemaVersion) {
+  if (dataset.source === "yahoo") {
     dataset.stocks = dataset.stocks.map(stock => ({...stock, consecutiveNonCutYears: null}));
   }
   return dataset;
