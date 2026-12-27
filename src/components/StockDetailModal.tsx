@@ -21,62 +21,63 @@ export function StockDetailModal({
 }: StockDetailModalProps) {
   if (!stock) return null;
 
+  const fmt = (v: number | null, digits: number, unit: string) => v == null ? "—" : `${v.toFixed(digits)}${unit}`;
   const breakoutScore = computeBreakoutScore(stock);
   const dividendScore = computeDividendScore(stock);
 
   const dukeChecks = [
     {
       label: "52週高値ブレイク / 高値圏 (-3%以内)",
-      pass: stock.is52wHighBreak || stock.distanceFromHighPct >= -3.0,
-      value: `${stock.distanceFromHighPct >= 0 ? "+" : ""}${stock.distanceFromHighPct.toFixed(2)}%`,
+      pass: stock.is52wHighBreak || stock.distanceFromHighPct != null && stock.distanceFromHighPct >= -3.0,
+      value: fmt(stock.distanceFromHighPct, 2, "%"),
     },
     {
       label: "出来高急増 (20日平均比 1.5倍以上)",
-      pass: stock.volumeRatio20d >= 1.5,
-      value: `${stock.volumeRatio20d.toFixed(2)}倍`,
+      pass: stock.volumeRatio20d != null && stock.volumeRatio20d >= 1.5,
+      value: fmt(stock.volumeRatio20d, 2, "倍"),
     },
     {
       label: "保ち合い (ボックス) の値幅が狭い (25%以下)",
-      pass: stock.consolidationRangePct <= 25,
-      value: `${stock.consolidationRangePct.toFixed(1)}%`,
+      pass: stock.consolidationRangePct != null && stock.consolidationRangePct <= 25,
+      value: fmt(stock.consolidationRangePct, 1, "%"),
     },
     {
-      label: "ブレイク初動 (1〜2回目)",
-      pass: stock.breakoutCount <= 2,
-      value: `${stock.breakoutCount}回目`,
+      label: "ブレイク初動（簡易判定）",
+      pass: stock.breakoutCount != null && stock.breakoutCount <= 2,
+      value: fmt(stock.breakoutCount, 0, "回目"),
     },
     {
-      label: "営業利益 二桁成長 (+10%以上)",
-      pass: stock.opProfitGrowthPct >= 10,
-      value: `${stock.opProfitGrowthPct >= 0 ? "+" : ""}${stock.opProfitGrowthPct.toFixed(1)}%`,
+      label: "利益成長率（Yahoo） 二桁成長 (+10%以上)",
+      pass: stock.opProfitGrowthPct != null && stock.opProfitGrowthPct >= 10,
+      value: fmt(stock.opProfitGrowthPct, 1, "%"),
     },
   ];
 
   const churioChecks = [
     {
       label: "予想配当利回り (3.5%〜7.0%の適正水準)",
-      pass: stock.dividendYieldPct >= 3.5 && stock.dividendYieldPct <= 7.0,
-      value: `${stock.dividendYieldPct.toFixed(2)}%`,
+      pass: stock.dividendYieldPct != null && stock.dividendYieldPct >= 3.5 && stock.dividendYieldPct <= 7.0,
+      value: fmt(stock.dividendYieldPct, 2, "%"),
     },
     {
       label: "配当性向 (50%以下で無理がない)",
-      pass: stock.payoutRatioPct > 0 && stock.payoutRatioPct <= 50,
-      value: `${stock.payoutRatioPct.toFixed(1)}%`,
+      pass: stock.payoutRatioPct != null && stock.payoutRatioPct > 0 && stock.payoutRatioPct <= 50,
+      value: fmt(stock.payoutRatioPct, 1, "%"),
     },
     {
-      label: "自己資本比率 (40%以上の財務健全性)",
-      pass: stock.equityRatioPct >= 40,
-      value: `${stock.equityRatioPct.toFixed(1)}%`,
+      label: "自己資本比率（概算） (40%以上の財務健全性)",
+      pass: stock.equityRatioPct != null && stock.equityRatioPct >= 40,
+      value: fmt(stock.equityRatioPct, 1, "%"),
     },
     {
       label: "非減配・増配実績 (5年以上)",
-      pass: stock.consecutiveNonCutYears >= 5,
-      value: `${stock.consecutiveNonCutYears}年`,
+      pass: stock.consecutiveNonCutYears != null && stock.consecutiveNonCutYears >= 5,
+      value: fmt(stock.consecutiveNonCutYears, 0, "年"),
     },
     {
       label: "時価総額 (1,000億円以上の安定基盤)",
-      pass: stock.marketCapOku >= 1000,
-      value: `${stock.marketCapOku.toLocaleString()}億円`,
+      pass: stock.marketCapOku != null && stock.marketCapOku >= 1000,
+      value: stock.marketCapOku == null ? "—" : `${stock.marketCapOku.toLocaleString()}億円`,
     },
   ];
 
@@ -131,41 +132,41 @@ export function StockDetailModal({
           {/* Price & Chart Summary */}
           <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-3">
             <div>
-              <div className="text-xs font-medium text-slate-500">現在値 / 前日比</div>
+              <div className="text-xs font-medium text-slate-500">株価 / 前日比 {stock.quoteDate ?? ""}</div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-2xl font-bold tabular-nums text-slate-900">
                   ¥{stock.price.toLocaleString()}
                 </span>
                 <span
                   className={`text-sm font-semibold tabular-nums ${
-                    stock.changePct >= 0 ? "text-emerald-600" : "text-rose-600"
+                    (stock.changePct ?? -1) >= 0 ? "text-emerald-600" : "text-rose-600"
                   }`}
                 >
-                  {stock.changePct >= 0 ? "+" : ""}
-                  {stock.changePct.toFixed(2)}%
+                  {(stock.changePct ?? -1) >= 0 ? "+" : ""}
+                  {fmt(stock.changePct, 2, "%")}
                 </span>
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                52週高値: ¥{stock.high52w.toLocaleString()}（乖離 {stock.distanceFromHighPct.toFixed(2)}%）
+                52週高値: {stock.high52w == null ? "—" : `¥${stock.high52w.toLocaleString()}`}（乖離 {fmt(stock.distanceFromHighPct, 2, "%")}）
               </div>
             </div>
 
             <div className="flex flex-col justify-center">
               <div className="text-xs font-medium text-slate-500 mb-1">直近30営業日トレンド</div>
-              <Sparkline data={stock.sparkline} positive={stock.changePct >= 0} width={180} height={46} />
+              <Sparkline data={stock.sparkline} positive={(stock.changePct ?? -1) >= 0} width={180} height={46} />
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="rounded-lg bg-white p-2 border border-slate-200/80">
                 <div className="text-slate-500">時価総額</div>
                 <div className="font-semibold tabular-nums text-slate-900">
-                  {stock.marketCapOku.toLocaleString()}億円
+                  {stock.marketCapOku == null ? "—" : `${stock.marketCapOku.toLocaleString()}億円`}
                 </div>
               </div>
               <div className="rounded-lg bg-white p-2 border border-slate-200/80">
                 <div className="text-slate-500">売買代金</div>
                 <div className="font-semibold tabular-nums text-slate-900">
-                  {stock.turnoverOku.toLocaleString()}億円
+                  {stock.turnoverOku == null ? "—" : `${stock.turnoverOku.toLocaleString()}億円`}
                 </div>
               </div>
               <div className="rounded-lg bg-white p-2 border border-slate-200/80">
@@ -275,3 +276,4 @@ export function StockDetailModal({
     </div>
   );
 }
+

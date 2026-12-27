@@ -31,14 +31,14 @@ export function filterBreakoutStocks(
   return stocks.filter((s) => {
     if (filters.market !== "ALL" && s.market !== filters.market) return false;
     if (filters.onlyHighBreak && !s.is52wHighBreak) return false;
-    if (Math.abs(s.distanceFromHighPct) > filters.maxDistanceFromHighPct && s.distanceFromHighPct < 0) {
+    if (s.distanceFromHighPct == null || s.distanceFromHighPct < -filters.maxDistanceFromHighPct) {
       return false;
     }
-    if (s.volumeRatio20d < filters.minVolumeRatio) return false;
-    if (s.consolidationRangePct > filters.maxConsolidationRangePct) return false;
-    if (s.breakoutCount > filters.maxBreakoutCount) return false;
-    if (s.turnoverOku < filters.minTurnoverOku) return false;
-    if (s.opProfitGrowthPct < filters.minOpProfitGrowthPct) return false;
+    if (s.volumeRatio20d == null || s.volumeRatio20d < filters.minVolumeRatio) return false;
+    if (s.consolidationRangePct == null || s.consolidationRangePct > filters.maxConsolidationRangePct) return false;
+    if (s.breakoutCount == null || s.breakoutCount > filters.maxBreakoutCount) return false;
+    if (s.turnoverOku == null || s.turnoverOku < filters.minTurnoverOku) return false;
+    if (s.opProfitGrowthPct == null || s.opProfitGrowthPct < filters.minOpProfitGrowthPct) return false;
     if (q) {
       const hit =
         s.code.toLowerCase().includes(q) ||
@@ -58,13 +58,13 @@ export function filterDividendStocks(
   const q = query.trim().toLowerCase();
   return stocks.filter((s) => {
     if (filters.market !== "ALL" && s.market !== filters.market) return false;
-    if (s.dividendYieldPct < filters.minYieldPct) return false;
+    if (s.dividendYieldPct == null || s.dividendYieldPct < filters.minYieldPct) return false;
     if (s.dividendYieldPct > filters.maxYieldPct) return false;
-    if (s.payoutRatioPct <= 0 || s.payoutRatioPct > filters.maxPayoutRatioPct) return false;
-    if (s.equityRatioPct < filters.minEquityRatioPct) return false;
-    if (s.consecutiveNonCutYears < filters.minNonCutYears) return false;
-    if (s.marketCapOku < filters.minMarketCapOku) return false;
-    if (filters.requirePositiveGrowth && s.opProfitGrowthPct < 0) return false;
+    if (s.payoutRatioPct == null || s.payoutRatioPct <= 0 || s.payoutRatioPct > filters.maxPayoutRatioPct) return false;
+    if (s.equityRatioPct == null || s.equityRatioPct < filters.minEquityRatioPct) return false;
+    if (filters.minNonCutYears > 0 && (s.consecutiveNonCutYears == null || s.consecutiveNonCutYears < filters.minNonCutYears)) return false;
+    if (s.marketCapOku == null || s.marketCapOku < filters.minMarketCapOku) return false;
+    if (filters.requirePositiveGrowth && (s.opProfitGrowthPct == null || s.opProfitGrowthPct <= 0)) return false;
     if (q) {
       const hit =
         s.code.toLowerCase().includes(q) ||
@@ -79,27 +79,27 @@ export function filterDividendStocks(
 export function computeBreakoutScore(s: StockItem): number {
   let score = 0;
   if (s.is52wHighBreak) score += 30;
-  else if (s.distanceFromHighPct >= -3) score += 18;
-  score += Math.min(25, Math.round(s.volumeRatio20d * 8));
-  if (s.consolidationRangePct <= 18) score += 20;
-  else if (s.consolidationRangePct <= 25) score += 12;
+  else if (s.distanceFromHighPct != null && s.distanceFromHighPct >= -3) score += 18;
+  score += Math.min(25, Math.round((s.volumeRatio20d ?? 0) * 8));
+  if (s.consolidationRangePct != null && s.consolidationRangePct <= 18) score += 20;
+  else if (s.consolidationRangePct != null && s.consolidationRangePct <= 25) score += 12;
   if (s.breakoutCount === 1) score += 15;
   else if (s.breakoutCount === 2) score += 8;
-  if (s.opProfitGrowthPct >= 20) score += 10;
-  else if (s.opProfitGrowthPct >= 10) score += 5;
+  if (s.opProfitGrowthPct != null && s.opProfitGrowthPct >= 20) score += 10;
+  else if (s.opProfitGrowthPct != null && s.opProfitGrowthPct >= 10) score += 5;
   return Math.min(100, score);
 }
 
 export function computeDividendScore(s: StockItem): number {
   let score = 0;
-  if (s.dividendYieldPct >= 4.0 && s.dividendYieldPct <= 5.5) score += 28;
-  else if (s.dividendYieldPct >= 3.5) score += 22;
-  if (s.payoutRatioPct > 0 && s.payoutRatioPct <= 40) score += 22;
-  else if (s.payoutRatioPct <= 50) score += 15;
-  if (s.equityRatioPct >= 50) score += 20;
-  else if (s.equityRatioPct >= 40) score += 14;
-  score += Math.min(20, s.consecutiveNonCutYears * 1.5);
-  if (s.opProfitGrowthPct > 0) score += 10;
+  if (s.dividendYieldPct != null && s.dividendYieldPct >= 4.0 && s.dividendYieldPct <= 5.5) score += 28;
+  else if (s.dividendYieldPct != null && s.dividendYieldPct >= 3.5) score += 22;
+  if (s.payoutRatioPct != null && s.payoutRatioPct > 0 && s.payoutRatioPct <= 40) score += 22;
+  else if (s.payoutRatioPct != null && s.payoutRatioPct > 0 && s.payoutRatioPct <= 50) score += 15;
+  if (s.equityRatioPct != null && s.equityRatioPct >= 50) score += 20;
+  else if (s.equityRatioPct != null && s.equityRatioPct >= 40) score += 14;
+  score += Math.min(20, (s.consecutiveNonCutYears ?? 0) * 1.5);
+  if (s.opProfitGrowthPct != null && s.opProfitGrowthPct > 0) score += 10;
   return Math.min(100, Math.round(score));
 }
 
@@ -107,6 +107,7 @@ export function exportStocksToCsv(stocks: StockItem[], filename: string): void {
   const headers = [
     "コード",
     "銘柄名",
+    "株価基準日",
     "市場",
     "業種",
     "株価",
@@ -118,15 +119,16 @@ export function exportStocksToCsv(stocks: StockItem[], filename: string): void {
     "保ち合い値幅(%)",
     "配当利回り(%)",
     "配当性向(%)",
-    "自己資本比率(%)",
+    "自己資本比率（概算）(%)",
     "非減配年数",
     "PER",
     "PBR",
-    "営業増益率(%)",
+    "利益成長率（Yahoo）(%)",
   ];
   const rows = stocks.map((s) => [
     s.code,
     `"${s.name.replace(/"/g, '""')}"`,
+    s.quoteDate ?? "",
     s.market,
     `"${s.sector}"`,
     s.price,
@@ -154,3 +156,4 @@ export function exportStocksToCsv(stocks: StockItem[], filename: string): void {
   a.click();
   URL.revokeObjectURL(url);
 }
+

@@ -9,9 +9,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: daily-screen-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   screen:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,8 +27,19 @@ jobs:
           node-version: "22"
           cache: "npm"
 
+      - name: Set up Python for JPX master
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install JPX workbook dependencies
+        run: python -m pip install -r scripts/requirements-yahoo.txt
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Test screening data safeguards
+        run: node --test scripts/yahoo_fetch.test.mjs
 
       - name: Run daily stock screener (Yahoo Finance)
         run: npm run screen
@@ -35,3 +51,4 @@ jobs:
           git add public/data/screening.json
           git diff --staged --quiet || git commit -m "chore: update daily screening data"
           git push
+
