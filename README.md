@@ -181,7 +181,7 @@ npm run sentiment
 
 ## 6. GitHub Actions
 
-`.github/workflows/daily-screen.yml` が平日 17:00 JST（08:00 UTC）に実行します。
+`.github/workflows/daily-screen.yml` が平日 19:00 JST（10:00 UTC）に実行します。
 
 1. `npm ci`（+ JPX Excel 用 Python 依存）
 2. `npm test`（データ保護・センチメント算出の単体テスト）
