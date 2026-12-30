@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toStock, makeSnapshot, fetchAll, marketDay, toSeries } from './yahoo_fetch.mjs';
+import { toStock, makeSnapshot, fetchAll, marketDay, toSeries, validateSnapshot } from './yahoo_fetch.mjs';
 
 const entry=['464A','QPSホールディングス','グロース','情報・通信業'];
 const quote=(date, close=120)=>({date:new Date(date+'T00:00:00Z'),close,high:close+1,low:close-1,volume:10});
@@ -61,4 +61,48 @@ test('取得した日足系列からセンチメントが付与される',()=>{
   assert.ok(snap.sentiment.score>=0 && snap.sentiment.score<=100);
   assert.equal(snap.sentiment.universeSize,1);
   assert.ok(snap.sentiment.components.length>0);
+});
+
+const publishFixture = ({marketDate='2026-12-29', freshCount=100, totalCount=100, asOf=marketDate, sample=100, universeDate='2026-11-30'}={}) => ({
+  expectedCount:100, totalCount, freshCount, marketDate, universeDate,
+  sentiment:{asOf, score:51, universeSize:sample},
+  stocks:Array.from({length:totalCount}, (_,i)=>({code:String(i),quoteDate:i<freshCount?marketDate:'2026-12-28'})),
+});
+
+test('rejects a newer market date promoted by isolated quote outliers',()=>{
+  const prior=publishFixture({marketDate:'2026-12-28'});
+  assert.throws(()=>validateSnapshot(publishFixture({freshCount:1}),prior),/Insufficient quote freshness/);
+  assert.throws(()=>validateSnapshot(publishFixture({totalCount:94,freshCount:94}),prior),/Insufficient quote freshness/);
+});
+
+test('rejects same-date coverage regression even above minimum',()=>{
+  const prior=publishFixture();
+  assert.throws(()=>validateSnapshot(publishFixture({freshCount:99}),prior),/Same-date fresh or acquired quote count regressed/);
+  assert.throws(()=>validateSnapshot(publishFixture({freshCount:99,totalCount:99}),prior),/Same-date fresh or acquired quote count regressed/);
+});
+
+test('rejects individual same-date quote regression when total freshness matches',()=>{
+  const prior=publishFixture({freshCount:99});
+  const next=publishFixture({freshCount:99});
+  next.stocks[0].quoteDate='2026-12-28';
+  next.stocks[99].quoteDate=next.marketDate;
+  assert.throws(()=>validateSnapshot(next,prior),/Same-date quote regressed/);
+});
+
+test('rejects stale or undersampled sentiment independently of quote counts',()=>{
+  const prior=publishFixture();
+  assert.throws(()=>validateSnapshot(publishFixture({asOf:'2026-12-28'}),prior),/Sentiment date regressed/);
+  assert.throws(()=>validateSnapshot(publishFixture({marketDate:'2026-12-30',asOf:'2026-12-29'}),prior),/Sentiment date\/sample inconsistent/);
+  assert.throws(()=>validateSnapshot(publishFixture({sample:94}),prior),/Sentiment date\/sample inconsistent/);
+  assert.throws(()=>validateSnapshot({...publishFixture(),sentiment:null},prior),/Sentiment date regressed/);
+});
+
+test('accepts healthy same-date or newer data; permits unchanged holiday date',()=>{
+  const prior=publishFixture({freshCount:98});
+  const same=publishFixture({freshCount:99});
+  assert.equal(validateSnapshot(same,prior),same);
+  assert.equal(validateSnapshot(prior,prior),prior);
+  const next=publishFixture({marketDate:'2026-12-30',freshCount:97,sample:99});
+  assert.equal(validateSnapshot(next,prior),next);
+  assert.equal(validateSnapshot(next,null),next);
 });

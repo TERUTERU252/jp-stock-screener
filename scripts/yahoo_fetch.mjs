@@ -74,6 +74,38 @@ export function makeSnapshot({stocks, series, universeDate, expectedCount, updat
     stocks:[...stocks].sort((a,b)=>a.code.localeCompare(b.code))};
 }
 
+// Publication policy: require broad quote coverage, not just one newest outlier.
+export const MIN_PUBLISH_COVERAGE = 0.95;
+
+export function validateSnapshot(snapshot, prior) {
+  const {expectedCount, totalCount, freshCount, marketDate, sentiment} = snapshot;
+  const reject = reason => { throw new Error(`${reason}; preserving previous screening.json`); };
+  const minimum = Math.ceil(expectedCount * MIN_PUBLISH_COVERAGE);
+  if (totalCount < minimum || freshCount < minimum) {
+    reject(`Insufficient quote freshness or coverage: ${freshCount}/${expectedCount} same-date, ${totalCount}/${expectedCount} acquired (minimum ${minimum})`);
+  }
+  if (prior?.marketDate && marketDate < prior.marketDate) reject('Market date regressed');
+  if (prior?.sentiment?.asOf && (!sentiment?.asOf || sentiment.asOf < prior.sentiment.asOf)) {
+    reject('Sentiment date regressed or missing');
+  }
+  if (!sentiment || sentiment.asOf !== marketDate || !Number.isFinite(sentiment.score) || !Number.isFinite(sentiment.universeSize) || sentiment.universeSize < minimum) {
+    reject(`Sentiment date/sample inconsistent with quotes: ${sentiment?.asOf ?? 'missing'}, ${sentiment?.universeSize ?? 0}/${expectedCount}`);
+  }
+  if (marketDate === prior?.marketDate) {
+    if (snapshot.universeDate === prior.universeDate && expectedCount === prior.expectedCount &&
+        (freshCount < prior.freshCount || totalCount < prior.totalCount)) {
+      reject('Same-date fresh or acquired quote count regressed');
+    }
+    const priorDates = new Map((prior.stocks ?? []).map(s => [s.code, s.quoteDate]));
+    for (const s of snapshot.stocks) {
+      if (priorDates.get(s.code) && s.quoteDate < priorDates.get(s.code)) {
+        reject(`Same-date quote regressed for ${s.code}`);
+      }
+    }
+  }
+  return snapshot;
+}
+
 function loadUniverse() {
   const python = process.env.PYTHON_BIN || 'python';
   const args = [path.join(ROOT_DIR,'scripts','jpx_universe.py')];
@@ -143,6 +175,7 @@ async function main() {
   const prior=fs.existsSync(outPath) ? JSON.parse(fs.readFileSync(outPath,'utf8')) : null;
   const snapshot=makeSnapshot({stocks:result, series, universeDate, expectedCount:selected.length, priorDate:testMode?null:prior?.marketDate});
   if(testMode) { console.log(JSON.stringify(snapshot,null,2)); return; }
+  validateSnapshot(snapshot, prior);
   const tmp=outPath+'.tmp';
   fs.mkdirSync(path.dirname(outPath),{recursive:true});
   // Atomic promotion. The previous file survives all earlier errors.
