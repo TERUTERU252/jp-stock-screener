@@ -40,6 +40,7 @@ import { Sparkline } from "./Sparkline";
 import { StockDetailModal } from "./StockDetailModal";
 import { JQuantsGuideModal } from "./JQuantsGuideModal";
 import { MarketSentimentCard } from "./MarketSentimentCard";
+import { Markets } from "./QQQ";
 import { SectorHeatmap } from "./SectorHeatmap";
 
 interface ScreenerDashboardProps {
@@ -407,6 +408,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+        <Markets>
         {dataset.source === "yahoo" && dataset.expectedCount == null && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">旧形式の取得データです。全銘柄の新しい取得結果は日次更新が完了した後に表示されます。</div>}
         {dataset.expectedCount != null && <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600">JPX銘柄一覧: {dataset.universeDate}　取得 {dataset.stocks.length.toLocaleString()} / {dataset.expectedCount.toLocaleString()}　未取得 {dataset.missingCount?.toLocaleString()}　基準日一致 {dataset.freshCount?.toLocaleString()}。基準日が異なる銘柄は全銘柄・ウォッチリストのみ表示します。未確認の指標は「—」で表示します。</div>}
 
@@ -1163,6 +1165,7 @@ export function ScreenerDashboard({ dataset }: ScreenerDashboardProps) {
             <div className="flex gap-2 items-center"><button type="button" disabled={page===0} onClick={()=>setPageIndex(page-1)} className="rounded border px-3 py-1 disabled:opacity-40">前へ</button><span>{page+1} / {pageCount}</span><button type="button" disabled={page+1>=pageCount} onClick={()=>setPageIndex(page+1)} className="rounded border px-3 py-1 disabled:opacity-40">次へ</button></div>
           </div>
         </section>
+        </Markets>
       </main>
 
       <StockDetailModal
